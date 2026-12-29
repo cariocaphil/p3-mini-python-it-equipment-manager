@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Equipment
+from .models import BORROWER_NAME_MAX_LENGTH, Equipment
 
 
 class EquipmentSerializer(serializers.ModelSerializer):
@@ -19,5 +19,9 @@ class EquipmentSerializer(serializers.ModelSerializer):
 
 
 class BorrowRequestSerializer(serializers.Serializer):
-    first_name = serializers.CharField(max_length=80, allow_blank=False, trim_whitespace=True)
-    last_name = serializers.CharField(max_length=80, allow_blank=False, trim_whitespace=True)
+    first_name = serializers.CharField(
+        max_length=BORROWER_NAME_MAX_LENGTH, allow_blank=False, trim_whitespace=True
+    )
+    last_name = serializers.CharField(
+        max_length=BORROWER_NAME_MAX_LENGTH, allow_blank=False, trim_whitespace=True
+    )
