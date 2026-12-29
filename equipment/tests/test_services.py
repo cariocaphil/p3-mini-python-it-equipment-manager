@@ -1,4 +1,6 @@
 import pytest
+from django.db import connection
+from django.db.models.signals import post_save
 from django.forms.models import model_to_dict
 from django.utils import timezone
 
@@ -140,3 +142,45 @@ def test_refused_return_leaves_equipment_unchanged():
 
     equipment.refresh_from_db()
     assert model_to_dict(equipment) == before
+
+
+@pytest.fixture
+def saves():
+    """Record, for each equipment save, the fields written and whether a transaction was open."""
+    recorded = []
+
+    def record(sender, update_fields, **kwargs):
+        recorded.append((set(update_fields or ()), connection.in_atomic_block))
+
+    post_save.connect(record, sender=Equipment)
+    yield recorded
+    post_save.disconnect(record, sender=Equipment)
+
+
+# transaction=True: without it, the test itself would open a transaction.
+@pytest.mark.django_db(transaction=True)
+def test_borrow_saves_only_lending_fields_inside_a_transaction(saves):
+    equipment = Equipment.objects.create(name="Laptop", category="Computer")
+    saves.clear()
+
+    EquipmentService().borrow_equipment(equipment.id, "Ada", "Lovelace")
+
+    fields = {"is_available", "borrower_first_name", "borrower_last_name", "borrowed_at"}
+    assert saves == [(fields, True)]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_return_saves_only_lending_fields_inside_a_transaction(saves):
+    equipment = Equipment.objects.create(name="Laptop", category="Computer", is_available=False)
+    saves.clear()
+
+    EquipmentService().return_equipment(equipment.id)
+
+    fields = {
+        "is_available",
+        "borrower_first_name",
+        "borrower_last_name",
+        "borrowed_at",
+        "returned_at",
+    }
+    assert saves == [(fields, True)]
