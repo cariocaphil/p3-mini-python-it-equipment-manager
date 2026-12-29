@@ -16,6 +16,13 @@ class EquipmentAlreadyAvailableError(Exception):
     pass
 
 
+def _save_changes(equipment: Equipment, **changes) -> Equipment:
+    for field, value in changes.items():
+        setattr(equipment, field, value)
+    equipment.save(update_fields=list(changes))
+    return equipment
+
+
 class EquipmentService:
     def find_equipment(self, equipment_id: int) -> Equipment:
         try:
@@ -29,20 +36,14 @@ class EquipmentService:
         if not equipment.is_available:
             raise EquipmentUnavailableError
 
-        equipment.is_available = False
-        equipment.borrower_first_name = first_name
-        equipment.borrower_last_name = last_name
-        equipment.borrowed_at = timezone.now()
         # returned_at is kept: it records the last return.
-        equipment.save(
-            update_fields=[
-                "is_available",
-                "borrower_first_name",
-                "borrower_last_name",
-                "borrowed_at",
-            ]
+        return _save_changes(
+            equipment,
+            is_available=False,
+            borrower_first_name=first_name,
+            borrower_last_name=last_name,
+            borrowed_at=timezone.now(),
         )
-        return equipment
 
     @transaction.atomic
     def return_equipment(self, equipment_id: int) -> Equipment:
@@ -50,18 +51,11 @@ class EquipmentService:
         if equipment.is_available:
             raise EquipmentAlreadyAvailableError
 
-        equipment.is_available = True
-        equipment.borrower_first_name = ""
-        equipment.borrower_last_name = ""
-        equipment.borrowed_at = None
-        equipment.returned_at = timezone.now()
-        equipment.save(
-            update_fields=[
-                "is_available",
-                "borrower_first_name",
-                "borrower_last_name",
-                "borrowed_at",
-                "returned_at",
-            ]
+        return _save_changes(
+            equipment,
+            is_available=True,
+            borrower_first_name="",
+            borrower_last_name="",
+            borrowed_at=None,
+            returned_at=timezone.now(),
         )
-        return equipment
