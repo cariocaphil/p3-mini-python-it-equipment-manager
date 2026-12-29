@@ -52,6 +52,12 @@ uv run pytest
 uv run ruff check .
 ```
 
+## Known limitations
+
+- **Concurrency:** borrow and return run in a transaction but do not lock the row. On PostgreSQL, two simultaneous borrows of the same item can both succeed, and the second overwrites the first borrower. A possible fix is `select_for_update()` or a conditional `update()`.
+- **Authentication:** the API uses `AllowAny`, so anyone can borrow or return any item. Anonymous `PUT` requests are not CSRF-checked by Django REST Framework.
+- **Data integrity:** the database has no constraints linking availability, borrower names and dates. The admin can save inconsistent records, and calling the service directly accepts empty names.
+
 ## License
 
 This project is distributed under the MIT License.
