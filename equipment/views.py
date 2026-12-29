@@ -1,5 +1,5 @@
 from rest_framework import generics, status
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import APIException, NotFound
 from rest_framework.response import Response
 
 from .models import Equipment
@@ -10,6 +10,11 @@ from .services import (
     EquipmentService,
     EquipmentUnavailableError,
 )
+
+
+class Conflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "conflict"
 
 
 class EquipmentListView(generics.ListAPIView):
@@ -34,12 +39,9 @@ class EquipmentDetailView(generics.GenericAPIView):
                 raise NotFound
         except EquipmentNotFoundError as exc:
             raise NotFound from exc
-        except EquipmentUnavailableError:
-            return self._conflict("Ce matériel est déjà emprunté.")
-        except EquipmentAlreadyAvailableError:
-            return self._conflict("Ce matériel est déjà disponible.")
+        except EquipmentUnavailableError as exc:
+            raise Conflict("Ce matériel est déjà emprunté.") from exc
+        except EquipmentAlreadyAvailableError as exc:
+            raise Conflict("Ce matériel est déjà disponible.") from exc
 
         return Response(self.get_serializer(equipment).data)
-
-    def _conflict(self, detail):
-        return Response({"detail": detail}, status=status.HTTP_409_CONFLICT)
