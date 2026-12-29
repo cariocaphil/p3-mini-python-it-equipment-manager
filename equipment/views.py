@@ -11,8 +11,6 @@ from .services import (
     EquipmentUnavailableError,
 )
 
-ACTIONS = ("borrow", "return")
-
 
 class EquipmentListView(generics.ListAPIView):
     queryset = Equipment.objects.all()
@@ -24,17 +22,16 @@ class EquipmentDetailView(generics.GenericAPIView):
     serializer_class = EquipmentSerializer
 
     def put(self, request, equipment_id, action):
-        if action not in ACTIONS:
-            raise NotFound
-
         service = EquipmentService()
         try:
             if action == "borrow":
                 borrower = BorrowRequestSerializer(data=request.data)
                 borrower.is_valid(raise_exception=True)
                 equipment = service.borrow_equipment(equipment_id, **borrower.validated_data)
-            else:
+            elif action == "return":
                 equipment = service.return_equipment(equipment_id)
+            else:
+                raise NotFound
         except EquipmentNotFoundError as exc:
             raise NotFound from exc
         except EquipmentUnavailableError:
