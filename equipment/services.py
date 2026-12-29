@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.utils import timezone
 
 from .models import Equipment
 
@@ -24,8 +25,43 @@ class EquipmentService:
 
     @transaction.atomic
     def borrow_equipment(self, equipment_id: int, first_name: str, last_name: str) -> Equipment:
-        raise NotImplementedError
+        equipment = self.find_equipment(equipment_id)
+        if not equipment.is_available:
+            raise EquipmentUnavailableError
+
+        equipment.is_available = False
+        equipment.borrower_first_name = first_name
+        equipment.borrower_last_name = last_name
+        equipment.borrowed_at = timezone.now()
+        # returned_at is kept: it records the last return.
+        equipment.save(
+            update_fields=[
+                "is_available",
+                "borrower_first_name",
+                "borrower_last_name",
+                "borrowed_at",
+            ]
+        )
+        return equipment
 
     @transaction.atomic
     def return_equipment(self, equipment_id: int) -> Equipment:
-        raise NotImplementedError
+        equipment = self.find_equipment(equipment_id)
+        if equipment.is_available:
+            raise EquipmentAlreadyAvailableError
+
+        equipment.is_available = True
+        equipment.borrower_first_name = ""
+        equipment.borrower_last_name = ""
+        equipment.borrowed_at = None
+        equipment.returned_at = timezone.now()
+        equipment.save(
+            update_fields=[
+                "is_available",
+                "borrower_first_name",
+                "borrower_last_name",
+                "borrowed_at",
+                "returned_at",
+            ]
+        )
+        return equipment
