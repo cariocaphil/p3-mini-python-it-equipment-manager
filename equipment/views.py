@@ -1,23 +1,23 @@
-from enum import StrEnum
-
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import APIException, NotFound
 from rest_framework.response import Response
 
 from .messages import ALREADY_AVAILABLE, ALREADY_BORROWED
 from .models import Equipment
-from .serializers import BorrowRequestSerializer, EquipmentSerializer
+from .serializers import (
+    BorrowRequestSerializer,
+    DetailErrorSerializer,
+    EquipmentSerializer,
+    ValidationErrorSerializer,
+)
 from .services import (
     EquipmentAlreadyAvailableError,
     EquipmentNotFoundError,
     EquipmentService,
     EquipmentUnavailableError,
 )
-
-
-class EquipmentAction(StrEnum):
-    BORROW = "borrow"
-    RETURN = "return"
 
 
 class Conflict(APIException):
@@ -30,26 +30,56 @@ class EquipmentListView(generics.ListAPIView):
     serializer_class = EquipmentSerializer
 
 
-class EquipmentDetailView(generics.GenericAPIView):
+class EquipmentBorrowView(generics.GenericAPIView):
     queryset = Equipment.objects.all()
-    serializer_class = EquipmentSerializer
+    serializer_class = BorrowRequestSerializer
+    lookup_url_kwarg = "equipment_id"
 
-    def put(self, request, equipment_id, action):
-        service = EquipmentService()
+    @extend_schema(
+        request=BorrowRequestSerializer,
+        responses={
+            200: EquipmentSerializer,
+            400: OpenApiResponse(
+                ValidationErrorSerializer, description="Invalid borrower information"
+            ),
+            404: OpenApiResponse(DetailErrorSerializer, description="Equipment not found"),
+            409: OpenApiResponse(
+                DetailErrorSerializer, description="Equipment is already borrowed"
+            ),
+        },
+    )
+    def put(self, request, equipment_id):
+        borrower = BorrowRequestSerializer(data=request.data)
+        borrower.is_valid(raise_exception=True)
         try:
-            if action == EquipmentAction.BORROW:
-                borrower = BorrowRequestSerializer(data=request.data)
-                borrower.is_valid(raise_exception=True)
-                equipment = service.borrow_equipment(equipment_id, **borrower.validated_data)
-            elif action == EquipmentAction.RETURN:
-                equipment = service.return_equipment(equipment_id)
-            else:
-                raise NotFound
+            equipment = EquipmentService().borrow_equipment(equipment_id, **borrower.validated_data)
         except EquipmentNotFoundError as exc:
             raise NotFound from exc
         except EquipmentUnavailableError as exc:
             raise Conflict(ALREADY_BORROWED) from exc
+        return Response(EquipmentSerializer(equipment).data)
+
+
+class EquipmentReturnView(generics.GenericAPIView):
+    queryset = Equipment.objects.all()
+    serializer_class = EquipmentSerializer
+    lookup_url_kwarg = "equipment_id"
+
+    @extend_schema(
+        request=OpenApiTypes.NONE,
+        responses={
+            200: EquipmentSerializer,
+            404: OpenApiResponse(DetailErrorSerializer, description="Equipment not found"),
+            409: OpenApiResponse(
+                DetailErrorSerializer, description="Equipment is already available"
+            ),
+        },
+    )
+    def put(self, request, equipment_id):
+        try:
+            equipment = EquipmentService().return_equipment(equipment_id)
+        except EquipmentNotFoundError as exc:
+            raise NotFound from exc
         except EquipmentAlreadyAvailableError as exc:
             raise Conflict(ALREADY_AVAILABLE) from exc
-
         return Response(self.get_serializer(equipment).data)

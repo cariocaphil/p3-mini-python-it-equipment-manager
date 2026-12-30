@@ -11,8 +11,12 @@ from equipment.models import Equipment
 BORROWER = {"first_name": "Ada", "last_name": "Lovelace"}
 
 
-def action_url(equipment_id, action):
-    return reverse("equipment-action", args=[equipment_id, action])
+def borrow_url(equipment_id):
+    return reverse("equipment-borrow", args=[equipment_id])
+
+
+def return_url(equipment_id):
+    return reverse("equipment-return", args=[equipment_id])
 
 
 @pytest.fixture
@@ -45,7 +49,7 @@ def assert_unchanged(equipment):
 
 def test_borrow_returns_updated_equipment_with_trimmed_names(client, available):
     response = client.put(
-        action_url(available.id, "borrow"),
+        borrow_url(available.id),
         {"first_name": "  Ada ", "last_name": " Lovelace  "},
         format="json",
     )
@@ -61,7 +65,7 @@ def test_borrow_returns_updated_equipment_with_trimmed_names(client, available):
 
 
 def test_return_returns_updated_equipment(client, borrowed):
-    response = client.put(action_url(borrowed.id, "return"))
+    response = client.put(return_url(borrowed.id))
 
     assert response.status_code == 200
     assert response.data["is_available"] is True
@@ -84,7 +88,7 @@ def test_return_returns_updated_equipment(client, borrowed):
     ],
 )
 def test_borrow_with_invalid_names_is_rejected(client, available, payload, invalid_field):
-    response = client.put(action_url(available.id, "borrow"), payload, format="json")
+    response = client.put(borrow_url(available.id), payload, format="json")
 
     assert response.status_code == 400
     assert invalid_field in response.data
@@ -92,22 +96,28 @@ def test_borrow_with_invalid_names_is_rejected(client, available, payload, inval
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("action", ["borrow", "return"])
-def test_unknown_equipment_is_not_found(client, action):
-    response = client.put(action_url(999, action), BORROWER, format="json")
+def test_unknown_equipment_borrow_is_not_found(client):
+    response = client.put(borrow_url(999), BORROWER, format="json")
 
     assert response.status_code == 404
 
 
-def test_unknown_action_is_not_found(client, available):
-    response = client.put(action_url(available.id, "destroy"), BORROWER, format="json")
+@pytest.mark.django_db
+def test_unknown_equipment_return_is_not_found(client):
+    response = client.put(return_url(999))
+
+    assert response.status_code == 404
+
+
+def test_unsupported_action_url_is_not_found(client, available):
+    response = client.put(f"/api/equipment/{available.id}/destroy/", BORROWER, format="json")
 
     assert response.status_code == 404
     assert_unchanged(available)
 
 
 def test_borrowing_borrowed_equipment_conflicts(client, borrowed):
-    response = client.put(action_url(borrowed.id, "borrow"), BORROWER, format="json")
+    response = client.put(borrow_url(borrowed.id), BORROWER, format="json")
 
     assert response.status_code == 409
     assert response.data["detail"] == "Ce matériel est déjà emprunté."
@@ -115,11 +125,19 @@ def test_borrowing_borrowed_equipment_conflicts(client, borrowed):
 
 
 def test_returning_available_equipment_conflicts(client, available):
-    response = client.put(action_url(available.id, "return"))
+    response = client.put(return_url(available.id))
 
     assert response.status_code == 409
     assert response.data["detail"] == "Ce matériel est déjà disponible."
     assert_unchanged(available)
+
+
+@pytest.mark.django_db
+def test_list_on_empty_inventory_returns_empty_array(client):
+    response = client.get(reverse("equipment-list"))
+
+    assert response.status_code == 200
+    assert response.json() == []
 
 
 @pytest.mark.django_db
@@ -169,49 +187,41 @@ def test_home_page_serves_the_web_interface(client):
     assert b'id="borrow-form"' in response.content
 
 
-@pytest.mark.parametrize("action", ["borrow", "return", "destroy"])
-def test_not_found_response_body(client, db, action):
-    response = client.put(action_url(999, action), BORROWER, format="json")
+@pytest.mark.django_db
+def test_not_found_response_body(client):
+    borrow = client.put(borrow_url(999), BORROWER, format="json")
+    returned = client.put(return_url(999))
 
-    assert response.status_code == 404
-    assert response.json() == {"detail": "Non trouvé."}
+    assert borrow.status_code == 404
+    assert borrow.json() == {"detail": "Non trouvé."}
+    assert returned.status_code == 404
+    assert returned.json() == {"detail": "Non trouvé."}
 
 
 def test_borrow_conflict_response_body(client, borrowed):
-    response = client.put(action_url(borrowed.id, "borrow"), BORROWER, format="json")
+    response = client.put(borrow_url(borrowed.id), BORROWER, format="json")
 
     assert response.status_code == 409
     assert response.json() == {"detail": "Ce matériel est déjà emprunté."}
 
 
 def test_return_conflict_response_body(client, available):
-    response = client.put(action_url(available.id, "return"))
+    response = client.put(return_url(available.id))
 
     assert response.status_code == 409
     assert response.json() == {"detail": "Ce matériel est déjà disponible."}
 
 
 def test_return_ignores_the_request_body(client, borrowed):
-    response = client.put(
-        action_url(borrowed.id, "return"), "{not json", content_type="application/json"
-    )
+    response = client.put(return_url(borrowed.id), "{not json", content_type="application/json")
 
     assert response.status_code == 200
     assert response.data["is_available"] is True
 
 
-def test_unknown_action_is_rejected_before_the_body_is_read(client, available):
-    response = client.put(
-        action_url(available.id, "destroy"), "{not json", content_type="application/json"
-    )
-
-    assert response.status_code == 404
-    assert_unchanged(available)
-
-
 @pytest.mark.django_db
 def test_invalid_names_are_reported_before_unknown_equipment(client):
-    response = client.put(action_url(999, "borrow"), {}, format="json")
+    response = client.put(borrow_url(999), {}, format="json")
 
     assert response.status_code == 400
     assert response.json() == {
@@ -222,7 +232,37 @@ def test_invalid_names_are_reported_before_unknown_equipment(client):
 
 @pytest.mark.parametrize("method", ["get", "post", "patch", "delete"])
 def test_actions_only_accept_put(client, available, method):
-    response = getattr(client, method)(action_url(available.id, "borrow"))
+    borrow = getattr(client, method)(borrow_url(available.id))
+    returned = getattr(client, method)(return_url(available.id))
 
-    assert response.status_code == 405
+    assert borrow.status_code == 405
+    assert returned.status_code == 405
     assert_unchanged(available)
+
+
+@pytest.mark.parametrize("url_for", [borrow_url, return_url])
+def test_options_on_action_url_succeeds(client, available, url_for):
+    response = client.options(url_for(available.id))
+
+    assert response.status_code == 200
+
+
+def test_schema_documents_the_equipment_api(client):
+    schema = client.get("/schema/", {"format": "json"}).json()
+    paths = schema["paths"]
+    borrow = paths["/api/equipment/{equipment_id}/borrow/"]["put"]
+    returned = paths["/api/equipment/{equipment_id}/return/"]["put"]
+    borrow_schema = borrow["requestBody"]["content"]["application/json"]["schema"]
+
+    assert client.get("/schema/", {"format": "json"}).status_code == 200
+    assert "/api/equipment/" in paths
+    assert set(borrow["responses"]) >= {"200", "400", "404", "409"}
+    assert set(returned["responses"]) >= {"200", "404", "409"}
+    assert "requestBody" not in returned
+    assert borrow["requestBody"]["required"] is True
+    assert borrow_schema == {"$ref": "#/components/schemas/BorrowRequest"}
+    assert set(schema["components"]["schemas"]["BorrowRequest"]["required"]) == {
+        "first_name",
+        "last_name",
+    }
+
