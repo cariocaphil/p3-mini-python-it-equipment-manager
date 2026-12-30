@@ -26,6 +26,7 @@ class EquipmentListView(generics.ListAPIView):
 class EquipmentBorrowView(generics.GenericAPIView):
     queryset = Equipment.objects.all()
     serializer_class = BorrowRequestSerializer
+    lookup_url_kwarg = "equipment_id"
 
     def put(self, request, equipment_id):
         borrower = BorrowRequestSerializer(data=request.data)
@@ -42,6 +43,7 @@ class EquipmentBorrowView(generics.GenericAPIView):
 class EquipmentReturnView(generics.GenericAPIView):
     queryset = Equipment.objects.all()
     serializer_class = EquipmentSerializer
+    lookup_url_kwarg = "equipment_id"
 
     def put(self, request, equipment_id):
         try:

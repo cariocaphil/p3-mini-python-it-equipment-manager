@@ -240,3 +240,11 @@ def test_actions_only_accept_put(client, available, method):
     assert_unchanged(available)
 
 
+@pytest.mark.parametrize("url_for", [borrow_url, return_url])
+def test_options_on_action_url_succeeds(client, available, url_for):
+    response = client.options(url_for(available.id))
+
+    assert response.status_code == 200
+
+
+
