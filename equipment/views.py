@@ -4,6 +4,7 @@ from rest_framework import generics, status
 from rest_framework.exceptions import APIException, NotFound
 from rest_framework.response import Response
 
+from .messages import ALREADY_AVAILABLE, ALREADY_BORROWED
 from .models import Equipment
 from .serializers import BorrowRequestSerializer, EquipmentSerializer
 from .services import (
@@ -47,8 +48,8 @@ class EquipmentDetailView(generics.GenericAPIView):
         except EquipmentNotFoundError as exc:
             raise NotFound from exc
         except EquipmentUnavailableError as exc:
-            raise Conflict("Ce matériel est déjà emprunté.") from exc
+            raise Conflict(ALREADY_BORROWED) from exc
         except EquipmentAlreadyAvailableError as exc:
-            raise Conflict("Ce matériel est déjà disponible.") from exc
+            raise Conflict(ALREADY_AVAILABLE) from exc
 
         return Response(self.get_serializer(equipment).data)
