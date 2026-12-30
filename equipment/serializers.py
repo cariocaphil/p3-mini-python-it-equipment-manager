@@ -25,3 +25,12 @@ class BorrowRequestSerializer(serializers.Serializer):
     last_name = serializers.CharField(
         max_length=BORROWER_NAME_MAX_LENGTH, allow_blank=False, trim_whitespace=True
     )
+
+
+class ValidationErrorSerializer(serializers.Serializer):
+    first_name = serializers.ListField(child=serializers.CharField(), required=False)
+    last_name = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class DetailErrorSerializer(serializers.Serializer):
+    detail = serializers.CharField()

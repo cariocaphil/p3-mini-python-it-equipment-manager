@@ -1,10 +1,17 @@
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import APIException, NotFound
 from rest_framework.response import Response
 
 from .messages import ALREADY_AVAILABLE, ALREADY_BORROWED
 from .models import Equipment
-from .serializers import BorrowRequestSerializer, EquipmentSerializer
+from .serializers import (
+    BorrowRequestSerializer,
+    DetailErrorSerializer,
+    EquipmentSerializer,
+    ValidationErrorSerializer,
+)
 from .services import (
     EquipmentAlreadyAvailableError,
     EquipmentNotFoundError,
@@ -28,6 +35,19 @@ class EquipmentBorrowView(generics.GenericAPIView):
     serializer_class = BorrowRequestSerializer
     lookup_url_kwarg = "equipment_id"
 
+    @extend_schema(
+        request=BorrowRequestSerializer,
+        responses={
+            200: EquipmentSerializer,
+            400: OpenApiResponse(
+                ValidationErrorSerializer, description="Invalid borrower information"
+            ),
+            404: OpenApiResponse(DetailErrorSerializer, description="Equipment not found"),
+            409: OpenApiResponse(
+                DetailErrorSerializer, description="Equipment is already borrowed"
+            ),
+        },
+    )
     def put(self, request, equipment_id):
         borrower = BorrowRequestSerializer(data=request.data)
         borrower.is_valid(raise_exception=True)
@@ -45,6 +65,16 @@ class EquipmentReturnView(generics.GenericAPIView):
     serializer_class = EquipmentSerializer
     lookup_url_kwarg = "equipment_id"
 
+    @extend_schema(
+        request=OpenApiTypes.NONE,
+        responses={
+            200: EquipmentSerializer,
+            404: OpenApiResponse(DetailErrorSerializer, description="Equipment not found"),
+            409: OpenApiResponse(
+                DetailErrorSerializer, description="Equipment is already available"
+            ),
+        },
+    )
     def put(self, request, equipment_id):
         try:
             equipment = EquipmentService().return_equipment(equipment_id)

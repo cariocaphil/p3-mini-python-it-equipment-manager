@@ -247,4 +247,22 @@ def test_options_on_action_url_succeeds(client, available, url_for):
     assert response.status_code == 200
 
 
+def test_schema_documents_the_equipment_api(client):
+    schema = client.get("/schema/", {"format": "json"}).json()
+    paths = schema["paths"]
+    borrow = paths["/api/equipment/{equipment_id}/borrow/"]["put"]
+    returned = paths["/api/equipment/{equipment_id}/return/"]["put"]
+    borrow_schema = borrow["requestBody"]["content"]["application/json"]["schema"]
+
+    assert client.get("/schema/", {"format": "json"}).status_code == 200
+    assert "/api/equipment/" in paths
+    assert set(borrow["responses"]) >= {"200", "400", "404", "409"}
+    assert set(returned["responses"]) >= {"200", "404", "409"}
+    assert "requestBody" not in returned
+    assert borrow["requestBody"]["required"] is True
+    assert borrow_schema == {"$ref": "#/components/schemas/BorrowRequest"}
+    assert set(schema["components"]["schemas"]["BorrowRequest"]["required"]) == {
+        "first_name",
+        "last_name",
+    }
 
