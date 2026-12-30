@@ -1,3 +1,5 @@
+from enum import StrEnum
+
 from rest_framework import generics, status
 from rest_framework.exceptions import APIException, NotFound
 from rest_framework.response import Response
@@ -10,6 +12,11 @@ from .services import (
     EquipmentService,
     EquipmentUnavailableError,
 )
+
+
+class EquipmentAction(StrEnum):
+    BORROW = "borrow"
+    RETURN = "return"
 
 
 class Conflict(APIException):
@@ -29,11 +36,11 @@ class EquipmentDetailView(generics.GenericAPIView):
     def put(self, request, equipment_id, action):
         service = EquipmentService()
         try:
-            if action == "borrow":
+            if action == EquipmentAction.BORROW:
                 borrower = BorrowRequestSerializer(data=request.data)
                 borrower.is_valid(raise_exception=True)
                 equipment = service.borrow_equipment(equipment_id, **borrower.validated_data)
-            elif action == "return":
+            elif action == EquipmentAction.RETURN:
                 equipment = service.return_equipment(equipment_id)
             else:
                 raise NotFound
